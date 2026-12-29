@@ -3,7 +3,7 @@
 ## Title-deDE: GearPrio
 ## Notes: Finds the best gear in your equipment, bags and bank for your own stat priority.
 ## Notes-deDE: Sucht aus Ausrüstung, Taschen und Bank die beste Kombination für deine eigene Werte-Reihenfolge.
-## Version: 1.0.0
+## Version: 1.1.0
 ## IconTexture: Interface\Icons\INV_Chest_Cloth_17
 ## SavedVariablesPerCharacter: GearPrioDB
 ## AddonCompartmentFunc: GearPrio_OnCompartmentClick
@@ -13,6 +13,7 @@ SetBonus.lua
 Scan.lua
 Caps.lua
 Convert.lua
+Import.lua
 Solver.lua
 Equip.lua
 UI.lua

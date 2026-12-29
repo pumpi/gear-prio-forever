@@ -2,9 +2,18 @@
 local ADDON, ns = ...
 
 local WIDTH, HEIGHT, LEFT = 965, 590, 300
-local MAX_PRIOS, MAX_VARIANTS, MAX_COLUMNS = 8, 6, 5
+local MAX_PRIOS, MAX_VARIANTS, MAX_COLUMNS = 14, 6, 5
+-- Bis FREE_ROWS Werte passt alles; danach wächst das Fenster mit jeder Zeile.
+local ROW_H, FREE_ROWS = 22, 9
 -- Je Wert eine Spalte aus zwei Teilen: Wert rechtsbündig, Änderung links daneben beginnend.
 local COL_X, COL_W, VALUE_W, DIFF_GAP = 180, 89, 43, 4
+
+local BACKDROP = {
+	bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+	edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+	tile = true, tileSize = 32, edgeSize = 32,
+	insets = { left = 11, right = 12, top = 12, bottom = 11 },
+}
 
 local frame
 local view = { selected = "strict" }
@@ -221,8 +230,8 @@ local function buildPrioRows()
 	frame.prioRows = {}
 	for i = 1, MAX_PRIOS do
 		local row = CreateFrame("Frame", nil, frame)
-		row:SetSize(LEFT - 24, 24)
-		row:SetPoint("TOPLEFT", 20, -72 - (i - 1) * 25)
+		row:SetSize(LEFT - 24, ROW_H)
+		row:SetPoint("TOPLEFT", 20, -70 - (i - 1) * ROW_H)
 		row.name = text(row, "GameFontHighlight", "LEFT", 0, 0, 136)
 		row.name:SetFontObject("GameFontHighlightSmall")
 		row:EnableMouse(true)
@@ -501,18 +510,147 @@ local function buildSetRow()
 	frame.setRow = row
 end
 
+-- WoW kann keine Webseiten öffnen, deshalb stehen die Adressen in Feldern zum Kopieren.
+local function buildLinks(parent, x, y)
+	local rows = {}
+	for i = 1, 2 do
+		local row = CreateFrame("Frame", nil, parent)
+		row:SetSize(620, 22)
+		row:SetPoint("TOPLEFT", x, y - (i - 1) * 24)
+		row.label = text(row, "GameFontNormalSmall", "LEFT", 0, 0, 140)
+		local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+		box:SetSize(468, 20)
+		box:SetPoint("LEFT", 150, 0)
+		box:SetAutoFocus(false)
+		box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+		box:SetScript("OnTextChanged", function(self, byUser)
+			if byUser and row.url then
+				self:SetText(row.url)
+				self:HighlightText()
+			end
+		end)
+		row.box = box
+		rows[i] = row
+	end
+	return rows
+end
+
+local function drawLinks(rows, show)
+	local links = show and ns.GuideLinks() or {}
+	for i, row in ipairs(rows) do
+		local link = links[i]
+		row:SetShown(link ~= nil)
+		if link and row.url ~= link[2] then
+			row.url = link[2]
+			row.label:SetText(link[1])
+			row.box:SetText(link[2])
+			row.box:SetCursorPosition(0)
+		end
+	end
+end
+
+-- Import-Fenster mit Vorschau: Man sieht vor dem Übernehmen, was erkannt wird.
+local importFrame
+
+local function statNames(ids)
+	local names = {}
+	for i, id in ipairs(ids) do names[i] = ns.STAT_BY_ID[id].name end
+	return names
+end
+
+local function previewImport()
+	local input = importFrame.input:GetText()
+	local result = ns.ParseImport(input, MAX_PRIOS)
+	importFrame.result = result
+	local lines = {}
+	if #result.order > 0 then
+		lines[1] = "|cff40d040Erkannt:|r " .. table.concat(statNames(result.order), " > ")
+	elseif input:find("%S") then
+		lines[1] = "|cffff5050Darin erkenne ich keinen Wert.|r"
+	end
+	if #result.unknown > 0 then
+		local shown = {}
+		for i = 1, math.min(#result.unknown, 6) do shown[i] = result.unknown[i]:sub(1, 40) end
+		local more = #result.unknown > 6 and (" und %d weitere"):format(#result.unknown - 6) or ""
+		lines[#lines + 1] = "|cffff9020Wird übersprungen:|r " .. table.concat(shown, ", ") .. more
+	end
+	if #result.dropped > 0 then
+		lines[#lines + 1] = ("|cffff9020Kein Platz (höchstens %d):|r "):format(MAX_PRIOS) .. table.concat(statNames(result.dropped), ", ")
+	end
+	if result.otherClass then
+		lines[#lines + 1] = ("|cffff9020Achtung: Der Text ist für die Klasse %s.|r"):format(result.class)
+	end
+	importFrame.preview:SetText(table.concat(lines, "\n"))
+	importFrame.accept:SetEnabled(#result.order > 0)
+end
+
+local function buildImport()
+	local f = CreateFrame("Frame", "GearPrioImportFrame", UIParent, "BackdropTemplate")
+	importFrame = f
+	f:Hide()
+	f:SetSize(660, 400)
+	f:SetPoint("CENTER")
+	f:SetFrameStrata("DIALOG")
+	f:SetToplevel(true)
+	f:EnableMouse(true)
+	f:SetBackdrop(BACKDROP)
+	table.insert(UISpecialFrames, "GearPrioImportFrame")
+	text(f, "GameFontNormalLarge", "TOPLEFT", 20, -20):SetText("Reihenfolge importieren")
+	f.links = buildLinks(f, 20, -48)
+	f.help = text(f, "GameFontHighlightSmall", "TOPLEFT", 20, -102)
+	f.help:SetWidth(620)
+	f.help:SetText("Hier mit Strg+V einfügen. Es gehen zwei Formate:\nPawn-Text:  ( Pawn: v1: \"Name\": Strength=0.5, Stamina=1.0 )\nEinfache Liste:  Hit > Crit > Haste > Agility  (auch mit Kommas, Nummern oder einem Wert je Zeile, Deutsch oder Englisch)")
+
+	local well = CreateFrame("ScrollFrame", nil, f)
+	well:SetSize(612, 112)
+	well:SetPoint("TOPLEFT", 24, -158)
+	local bg = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+	bg:SetColorTexture(0, 0, 0, 0.5)
+	bg:SetSize(620, 120)
+	bg:SetPoint("TOPLEFT", 20, -154)
+	local input = CreateFrame("EditBox", nil, well)
+	input:SetMultiLine(true)
+	input:SetAutoFocus(false)
+	input:SetFontObject("ChatFontNormal")
+	input:SetSize(608, 112)
+	input:SetMaxLetters(4000)
+	input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	input:SetScript("OnTextChanged", previewImport)
+	well:SetScrollChild(input)
+	well:EnableMouse(true)
+	well:SetScript("OnMouseDown", function() input:SetFocus() end)
+	f.input = input
+
+	f.preview = text(f, "GameFontHighlightSmall", "TOPLEFT", 20, -282)
+	f.preview:SetWidth(620)
+	f.preview:SetJustifyV("TOP")
+	f.accept = button(f, "Reihenfolge ersetzen", 170, 24, function()
+		ns.db.prios = f.result.order
+		f:Hide()
+		changed()
+	end)
+	f.accept:SetPoint("BOTTOMLEFT", 20, 18)
+	local cancel = button(f, CANCEL or "Abbrechen", 120, 24, function() f:Hide() end)
+	cancel:SetPoint("BOTTOMLEFT", 198, 18)
+end
+
+function ns.ShowImport()
+	if not importFrame then buildImport() end
+	drawLinks(importFrame.links, true)
+	importFrame.input:SetText("")
+	previewImport()
+	importFrame:Show()
+	importFrame.input:SetFocus()
+end
+
 local function build()
 	frame = CreateFrame("Frame", "GearPrioFrame", UIParent, "BackdropTemplate")
 	frame:Hide()
 	frame:SetSize(WIDTH, HEIGHT)
 	frame:SetFrameStrata("HIGH")
 	frame:SetToplevel(true)
-	frame:SetBackdrop({
-		bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-		edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-		tile = true, tileSize = 32, edgeSize = 32,
-		insets = { left = 11, right = 12, top = 12, bottom = 11 },
-	})
+	frame:SetBackdrop(BACKDROP)
 	frame:EnableMouse(true)
 	frame:SetMovable(true)
 	frame:SetClampedToScreen(true)
@@ -541,6 +679,7 @@ local function build()
 	local line = frame:CreateTexture(nil, "ARTWORK")
 	line:SetColorTexture(1, 1, 1, 0.15)
 	line:SetSize(1, HEIGHT - 70)
+	frame.line = line
 	line:SetPoint("TOPLEFT", LEFT + 4, -50)
 
 	buildPrioRows()
@@ -548,15 +687,24 @@ local function build()
 	buildItemRows()
 	buildSetRow()
 
-	frame.add = button(frame, "+ Wert hinzufügen", LEFT - 28, 24, function(self) openStatMenu(self) end)
+	-- Alles unter der Liste rutscht mit, wenn sie länger wird.
+	local lower = CreateFrame("Frame", nil, frame)
+	lower:SetSize(LEFT, 300)
+	lower:SetPoint("TOPLEFT", 0, 0)
+	frame.lower = lower
+
+	frame.add = button(lower, "+ Wert hinzufügen", LEFT - 28, 24, function(self) openStatMenu(self) end)
 	frame.add:SetPoint("TOPLEFT", 18, -276)
 
-	frame.clear = button(frame, "Alle löschen", LEFT - 28, 22, function() StaticPopup_Show("GEARPRIO_CLEAR") end)
-	frame.clear:SetPoint("TOPLEFT", 18, -302)
+	frame.import = button(lower, "Importieren", 134, 22, function() ns.ShowImport() end)
+	frame.import:SetPoint("TOPLEFT", 18, -302)
+	tooltip(frame.import, "Importieren", "Übernimmt eine Reihenfolge aus einem Pawn-Text oder einer einfachen Liste, z. B. von Wowhead.")
+	frame.clear = button(lower, "Alle löschen", 134, 22, function() StaticPopup_Show("GEARPRIO_CLEAR") end)
+	frame.clear:SetPoint("TOPLEFT", 156, -302)
 
-	frame.falloff = text(frame, "GameFontHighlightSmall", "TOPLEFT", 20, -344, 190)
+	frame.falloff = text(lower, "GameFontHighlightSmall", "TOPLEFT", 20, -344, 190)
 	local function stepButton(label, x, delta)
-		local b = button(frame, label, 24, 20, function()
+		local b = button(lower, label, 24, 20, function()
 			ns.db.falloff = math.max(20, math.min(90, ns.db.falloff + delta))
 			ns.Refresh()
 		end)
@@ -567,27 +715,32 @@ local function build()
 	stepButton("+", 247, 10)
 
 	frame.checks = {
-		checkbox(frame, 16, -368, "Bank einbeziehen", "useBank", "Bezieht Items ein, die beim letzten Bankbesuch in der Bank lagen."),
-		checkbox(frame, 16, -416, "Umwandlungen einrechnen", "convert", "Beispiel: Gibt ein Talent Angriffskraft aus Intelligenz, zählt Intelligenz als Angriffskraft mit. Auch feste Klassenregeln wie Stärke zu Angriffskraft. Welche gelten, siehst du, wenn du mit der Maus über einen Wert mit blauem + fährst."),
-		checkbox(frame, 16, -392, "Minimap-Symbol", "minimap", "Das Fenster geht auch immer mit /gearprio oder /gprio auf."),
+		checkbox(lower, 16, -368, "Bank einbeziehen", "useBank", "Bezieht Items ein, die beim letzten Bankbesuch in der Bank lagen."),
+		checkbox(lower, 16, -416, "Umwandlungen einrechnen", "convert", "Beispiel: Gibt ein Talent Angriffskraft aus Intelligenz, zählt Intelligenz als Angriffskraft mit. Auch feste Klassenregeln wie Stärke zu Angriffskraft. Welche gelten, siehst du, wenn du mit der Maus über einen Wert mit blauem + fährst."),
+		checkbox(lower, 16, -392, "Minimap-Symbol", "minimap", "Das Fenster geht auch immer mit /gearprio oder /gprio auf."),
 	}
 
 	-- Nur für Druiden: Katze oder Bär
 	local isDruid = select(2, UnitClass("player")) == "DRUID"
 	if isDruid then
-		frame.form = button(frame, "", LEFT - 28, 22, function(self) openFormMenu(self) end)
+		frame.form = button(lower, "", LEFT - 28, 22, function(self) openFormMenu(self) end)
 		frame.form:SetPoint("TOPLEFT", 18, -444)
 		tooltip(frame.form, "Gestalt", "Entscheidet, ob Beweglichkeit Angriffskraft gibt (nur Katze) und was Heart of the Wild verstärkt. Automatisch: Mit Rüstung, Verteidigung oder Ausweichen in deiner Liste gilt Bär, sonst Katze.")
 	end
 
-	frame.status = text(frame, "GameFontDisableSmall", "TOPLEFT", 20, isDruid and -474 or -450)
+	frame.status = text(lower, "GameFontDisableSmall", "TOPLEFT", 20, isDruid and -474 or -450)
 	frame.status:SetWidth(LEFT - 32)
 	frame.status:SetJustifyV("TOP")
 
 	frame.title = text(frame, "GameFontNormal", "TOPLEFT", LEFT + 20, -218, WIDTH - LEFT - 50)
-	frame.hint = text(frame, "GameFontHighlight", "TOPLEFT", LEFT + 20, -100)
+	frame.hint = text(frame, "GameFontHighlight", "TOPLEFT", LEFT + 20, -92)
 	frame.hint:SetWidth(WIDTH - LEFT - 60)
-	frame.hint:SetText("Füge links deine Werte hinzu, den wichtigsten zuerst, z. B. Zaubermacht, Intelligenz, Willenskraft.\n\nDanach stehen hier die besten Kombinationen aus Ausrüstung, Taschen und Bank.")
+	frame.hint:SetText("Füge links deine Werte hinzu, den wichtigsten zuerst, z. B. Zaubermacht, Intelligenz, Willenskraft.\n\nNicht sicher? Hier ist der passende Wowhead-Guide: Link anklicken, mit Strg+C kopieren und im Browser öffnen. Die Reihenfolge von dort kannst du links importieren.")
+	frame.links = buildLinks(frame, LEFT + 20, -164)
+
+	local version = frame:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	version:SetPoint("BOTTOMLEFT", 20, 20)
+	version:SetText("GearPrio " .. (C_AddOns.GetAddOnMetadata(ADDON, "Version") or ""))
 
 	frame.equip = button(frame, "Anlegen", 170, 26, function() ns.EquipPlan(view.plan) end)
 	frame.equip:SetPoint("BOTTOMLEFT", LEFT + 16, 20)
@@ -628,6 +781,10 @@ local function drawPrios()
 		local name = FORM_NAME[ns.DruidForm(prios)]
 		frame.form:SetText("Gestalt: " .. (ns.db.druidForm == "auto" and ("Automatisch (%s)"):format(name) or name))
 	end
+	local extra = math.max(0, #prios - FREE_ROWS) * ROW_H
+	frame:SetHeight(HEIGHT + extra)
+	frame.line:SetHeight(HEIGHT - 70 + extra)
+	frame.lower:SetPoint("TOPLEFT", 0, -extra)
 	for _, cb in ipairs(frame.checks) do cb:SetChecked(ns.db[cb.key]) end
 end
 
@@ -773,6 +930,7 @@ function show(variants)
 		end
 	end
 	frame.hint:SetShown(#prios == 0)
+	drawLinks(frame.links, #prios == 0)
 	drawItems(plan)
 	drawSets(plan)
 	frame.save:SetEnabled(next(plan.slots) ~= nil and not ns.IsEquipping())

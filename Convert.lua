@@ -64,6 +64,8 @@ local function readTalents()
 	return out
 end
 
+ns.ReadTalents = readTalents
+
 local function find(talents, rule) return talents["spell" .. rule.spell] or talents[rule.node] end
 
 -- Steht im Talenttext genau ein Prozentsatz, gilt der. So stimmt die Rechnung auch nach einem

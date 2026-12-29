@@ -32,6 +32,7 @@ ns.STATS = {
 	{ id = "EXP", cat = "Kampf", name = "Waffenkunde", short = "Waffenk.", rating = "CR_EXPERTISE", keys = { "ITEM_MOD_EXPERTISE_RATING_SHORT" } },
 	{ id = "AP", cat = "Kampf", name = "Angriffskraft", short = "Angriffskr.", unit = 2, keys = { "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_MELEE_ATTACK_POWER_SHORT" } },
 	{ id = "RAP", cat = "Kampf", name = "Distanzangriffskraft", short = "Distanz-AK", unit = 2, keys = { "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_RANGED_ATTACK_POWER_SHORT" } },
+	{ id = "ARPEN", cat = "Kampf", name = "Rüstungsdurchschlag", short = "Rüst.-D.", keys = { "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT" } },
 	{ id = "DPS", cat = "Kampf", name = "Waffen-DPS (Nahkampf)", short = "DPS", unit = 0.5, slots = { [16] = true, [17] = true }, keys = { "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" } },
 	{ id = "RDPS", cat = "Kampf", name = "Waffen-DPS (Distanz)", short = "Dist.-DPS", unit = 0.5, slots = { [18] = true }, keys = { "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" } },
 

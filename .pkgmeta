@@ -1,0 +1,4 @@
+package-as: GearPrio
+
+ignore:
+  - README.md
