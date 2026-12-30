@@ -21,7 +21,7 @@ Put your stats in order, for example `Spell Power > Intellect > Spirit`. GearPri
 
 ## Installation
 
-1. Download the latest `GearPrio-x.y.z.zip` from the Releases page (not "Code > Download ZIP").
+1. Download the latest `GearPrio-vX.Y.Z-forever.zip` from the Releases page (not "Code > Download ZIP").
 2. Copy the `GearPrio` folder to `World of Warcraft\_forever_\Interface\AddOns`.
 3. Restart the game.
 
